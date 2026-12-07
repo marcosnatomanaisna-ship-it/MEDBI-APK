@@ -21062,6 +21062,22 @@ async function newsletterSubmit() {
   window.openMedbiAI=function(){try{closeMenu();}catch(e){} $('medbi-ai-overlay').classList.add('active');$('medbi-ai-question').focus();document.body.style.overflow='hidden';};
   window.closeMedbiAI=function(){$('medbi-ai-overlay').classList.remove('active');document.body.style.overflow='';};
   window.clearMedbiAI=function(){aiHistory=[];$('medbi-ai-question').value='';$('medbi-ai-messages').innerHTML='<div id="medbi-ai-welcome"><div class="welcome-kicker"><span></span> MEDICINA INTERNA</div><h2>Como posso ajudar?</h2><p>Faça uma pergunta sobre os conteúdos médicos do MEDBI.</p><div class="medbi-ai-suggestions"><button class="medbi-ai-suggestion" onclick="document.getElementById(\'medbi-ai-question\').value=\'Explica o diagnóstico\';document.getElementById(\'medbi-ai-question\').focus()">Diagnóstico</button><button class="medbi-ai-suggestion" onclick="document.getElementById(\'medbi-ai-question\').value=\'Explica a fisiopatologia\';document.getElementById(\'medbi-ai-question\').focus()">Fisiopatologia</button><button class="medbi-ai-suggestion" onclick="document.getElementById(\'medbi-ai-question\').value=\'Explica o tratamento\';document.getElementById(\'medbi-ai-question\').focus()">Tratamento</button></div></div>';};
+  async function medbiDiag(url){
+    const r={url:url,origem:location.origin,online:navigator.onLine};
+    const t0=Date.now();
+    try{
+      const o=await fetch(url,{method:'OPTIONS'});
+      r.options=o.status;
+      r.acao=o.headers.get('access-control-allow-origin');
+    }catch(e){r.options='ERRO: '+e.message;}
+    try{
+      // no-cors: só falha se rede/TLS/DNS falhar (não depende de CORS)
+      await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:'{}'});
+      r.alcancavel=true;
+    }catch(e){r.alcancavel=false;r.erroRede=e.message;}
+    r.ms=Date.now()-t0;
+    return r;
+  }
   window.sendMedbiAI=async function(){
     if(aiBusy)return;
     const box=$('medbi-ai-question');
@@ -21082,6 +21098,7 @@ async function newsletterSubmit() {
         context=knowledgeSearch(previousUserQuestion.content+' '+question);
       }
     }
+    const MEDBI_AI_API_URL='https://medbirepo-medbi-mi.vercel.app/api/chat';
     try{
       if(!context.length){
         pending.textContent=currentLang==='es'
@@ -21091,7 +21108,6 @@ async function newsletterSubmit() {
       }
       // O HTML é incorporado no APK; por isso, a rota não pode ser relativa.
       // Usa sempre o endpoint público da API alojada na Vercel.
-      const MEDBI_AI_API_URL='https://po-medbi-mi.vercel.app/api/chat';
       const response=await fetch(MEDBI_AI_API_URL,{
         method:'POST',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -21125,7 +21141,14 @@ async function newsletterSubmit() {
       aiHistory.push({role:'user',content:question},{role:'assistant',content:data.answer});
       aiHistory=aiHistory.slice(-8);
     }catch(err){
-      pending.textContent=err.message||'Falha de ligação. Verifique a internet e tente novamente.';
+      let msg=err.message||'Falha de ligação. Verifique a internet e tente novamente.';
+      if(err instanceof TypeError){
+        try{
+          const d=await medbiDiag(MEDBI_AI_API_URL);
+          msg+='\n\n[diagnóstico]\n'+JSON.stringify(d,null,1);
+        }catch(e2){}
+      }
+      pending.textContent=msg;
     }finally{
       aiBusy=false;
       $('medbi-ai-send').disabled=false;
